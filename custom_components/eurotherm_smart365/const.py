@@ -1,6 +1,9 @@
 """Constants for the Eurotherm Smart365 integration.
 
-Register map from "SmartComfort 365 - Modbus interface for home automation" Rev.05.
+Register map from "SmartComfort 365 - Modbus interface for home automation" Rev.06 (29/08/2023),
+shared in https://github.com/indomus/forum/discussions/1439.
+Every register used here has the same address and meaning in Rev.05; Rev.06 adds
+one table per zone and per module instead of only the offset rule.
 """
 
 from __future__ import annotations
@@ -23,9 +26,11 @@ REG_OUTDOOR_TEMP = 58
 REG_NUM_ZONES = 59
 
 # Zone registers (zone n is at offset ZONE_OFFSET * n)
+MAX_ZONES = 8
 REG_ZONE_BASE = 100
 ZONE_OFFSET = 130
 ZONE_BLOCK_LEN = 6  # 100..105
+ZONE_ID = 0  # RO, equals the zone index: used to check the address formula
 ZONE_OPERATIVE_MODE = 1  # 0 cooling, 1 heating
 ZONE_MODE = 2  # 0 home, 1 off, 2 away, 3 holiday (RO)
 ZONE_AIR_BOOST = 3
@@ -33,6 +38,9 @@ ZONE_MODULE_BITMAP = 5
 
 OPERATIVE_COOLING = 0
 OPERATIVE_HEATING = 1
+
+# Manual temperature that emulates OFF for a room, per season
+SETBACK = {OPERATIVE_HEATING: 5.0, OPERATIVE_COOLING: 35.0}
 
 ZONE_MODE_HOME = 0
 ZONE_MODE_OFF = 1
@@ -45,6 +53,7 @@ MODULE_OFFSET = 3260
 REG_MODULE_BASE = 1140
 MODULE_BLOCK_LEN = 7  # 1140..1146
 MODULE_NUM_SENSORS = 2
+MODULE_COMM_ERRORS = 3  # 8-bit mask, bit n = sensor n+1 not answering
 MODULE_TYPE = 4
 MODULE_FLOW_SETPOINT = 5
 MODULE_FLOW_TEMP = 6
@@ -79,6 +88,24 @@ ROOM_MODE_NAMES = {
     5: "early_bird",
     6: "goodnight",
 }
+
+# Rev.06 zone tables: 100, 230, 360, 480, 510, 640, 770, 900. From zone 4 on they
+# break the 130 offset (490, 620, 750, 880, 1010). We follow the offset, as Rev.05
+# does, and discovery warns when the Zone ID register does not match.
+
+# Register blocks in the diagnostics dump: every address used here plus the zone
+# tables printed in Rev.06, to settle which zone formula is right on real panels.
+DUMP_BLOCKS = (
+    [(50, 10)]
+    + [(REG_ZONE_BASE + ZONE_OFFSET * zone, ZONE_BLOCK_LEN) for zone in range(MAX_ZONES)]
+    + [(address, ZONE_BLOCK_LEN) for address in (480, 510, 640, 770, 900)]
+    + [(REG_MODULE_BASE + MODULE_OFFSET * module, MODULE_BLOCK_LEN) for module in range(MAX_MODULES)]
+    + [
+        (REG_ROOM_BASE + ROOM_OFFSET * room + MODULE_OFFSET * module, ROOM_BLOCK_LEN)
+        for module in range(MAX_MODULES)
+        for room in range(ROOMS_PER_MODULE)
+    ]
+)
 
 # Sensor error bit mask (register x204)
 ERR_DISCONNECTED = 1

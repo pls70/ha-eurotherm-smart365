@@ -11,6 +11,7 @@
         },
         "data_description": {
           "host": "IP address shown on the panel under Settings > Network.",
+          "port": "Usually 502. If it does not connect, check the Modbus port in the panel advanced menu.",
           "unit_id": "Leave 1 unless changed on the panel."
         }
       }
@@ -56,6 +57,25 @@
       },
       "flow_setpoint": {
         "name": "Module {module} flow setpoint"
+      },
+      "room_mode": {
+        "name": "Room mode",
+        "state": {
+          "off": "Off",
+          "auto": "Program",
+          "manual": "Manual",
+          "manual_temporary": "Temporary manual",
+          "party": "Party",
+          "early_bird": "Early bird",
+          "goodnight": "Goodnight"
+        }
+      },
+      "module_type": {
+        "name": "Module {module} type",
+        "state": {
+          "mix": "With mixing valve",
+          "no_mix": "Without mixing valve"
+        }
       }
     },
     "binary_sensor": {
@@ -64,6 +84,12 @@
       },
       "condensation": {
         "name": "Condensation"
+      },
+      "sensor_comm_error": {
+        "name": "Module {module} sensor communication error"
+      },
+      "high_humidity": {
+        "name": "High humidity, cooling blocked"
       }
     },
     "select": {
@@ -88,11 +114,36 @@
       "air_boost": {
         "name": "Air renewal boost"
       }
+    },
+    "button": {
+      "rediscover": {
+        "name": "Rediscover zones and rooms"
+      }
+    },
+    "number": {
+      "outdoor_temperature_input": {
+        "name": "Outdoor temperature input"
+      }
     }
   },
   "exceptions": {
     "holiday_read_only": {
       "message": "Holiday mode can only be set from the panel or the Smart365 app."
+    },
+    "write_failed": {
+      "message": "Could not reach the panel to apply the change: {error}"
+    },
+    "write_rejected": {
+      "message": "The panel refused the change. It may not be allowed in the current mode or by this panel software version. (Register {address}: sent {value}, now reads {actual}.)"
+    },
+    "zone_unavailable": {
+      "message": "The zone of this room cannot be read right now, so its season is unknown. Try again in a minute."
+    }
+  },
+  "issues": {
+    "zone_address": {
+      "title": "Some zones were not found at the expected address",
+      "description": "Zone(s) {zones} did not answer at the register address the integration expects. Their entities stay unavailable. The Modbus manual gives two different address formulas for zones from 5 on, so this panel may be using the other one.\n\nPlease download the diagnostics (Settings > Devices & services > Eurotherm Smart365 > ⋮ > Download diagnostics) and attach them to a report on the integration's GitHub page: they contain what is needed to fix it."
     }
   }
 }

@@ -12,10 +12,13 @@ from homeassistant.components.climate import (
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    DOMAIN,
     OPERATIVE_COOLING,
+    OPERATIVE_HEATING,
     ROOM_HUMIDITY,
     ROOM_MANUAL_TEMP,
     ROOM_MODE,
@@ -26,6 +29,7 @@ from .const import (
     ROOM_TARGET_TEMP,
     ROOM_TEMP,
     SENSOR_TYPE_TEMP_HUMIDITY,
+    SETBACK,
     ZONE_MODE,
     ZONE_MODE_OFF,
     ZONE_OPERATIVE_MODE,
@@ -35,6 +39,9 @@ from .const import (
 )
 from .coordinator import Room, Smart365ConfigEntry, Smart365Coordinator
 from .entity import Smart365RoomEntity
+
+# Used to leave the emulated OFF when no manual setpoint is remembered.
+RESTORE_TEMPERATURE = {HVACMode.HEAT: 20.0, HVACMode.COOL: 25.0}
 
 
 async def async_setup_entry(
@@ -51,20 +58,27 @@ class Smart365Climate(Smart365RoomEntity, ClimateEntity):
     """A room thermostat.
 
     AUTO follows the panel's weekly program; HEAT/COOL (depending on the
-    season set on the zone) is the panel's manual mode. Rooms cannot be
-    switched off one by one: the whole zone is turned off from its select.
+    season set on the zone) is the panel's manual mode. The panel cannot switch
+    a single room off over Modbus, so OFF is emulated: manual mode with the
+    lowest (heating) or highest (cooling) temperature. The whole zone can be
+    turned off for real from its select.
     """
 
     _attr_name = None
     _attr_translation_key = "room"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_min_temp = 5
     _attr_max_temp = 35
-    _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
+    _attr_supported_features = (
+        ClimateEntityFeature.TARGET_TEMPERATURE
+        | ClimateEntityFeature.TURN_OFF
+        | ClimateEntityFeature.TURN_ON
+    )
 
     def __init__(self, coordinator: Smart365Coordinator, room: Room) -> None:
         super().__init__(coordinator, room, "climate")
+        self._last_manual: float | None = None  # in memory only: lost on restart
 
     @property
     def _manual_hvac_mode(self) -> HVACMode:
@@ -74,7 +88,13 @@ class Smart365Climate(Smart365RoomEntity, ClimateEntity):
         return HVACMode.HEAT
 
     @property
-    def current_temperature(self) -> float | None:
+    def _setback(self) -> float:
+        """Temperature that emulates OFF for the current season."""
+        cooling = self._manual_hvac_mode == HVACMode.COOL
+        return SETBACK[OPERATIVE_COOLING if cooling else OPERATIVE_HEATING]
+
+    @property
+    def native_current_temperature(self) -> float | None:
         return to_temperature(self.room_regs[ROOM_TEMP])
 
     @property
@@ -84,7 +104,7 @@ class Smart365Climate(Smart365RoomEntity, ClimateEntity):
         return self.room_regs[ROOM_HUMIDITY]
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         return to_temperature(self.room_regs[ROOM_TARGET_TEMP])
 
     @property
@@ -93,16 +113,15 @@ class Smart365Climate(Smart365RoomEntity, ClimateEntity):
         zone = self.zone_regs
         if mode == ROOM_MODE_OFF or (zone is not None and zone[ZONE_MODE] == ZONE_MODE_OFF):
             return HVACMode.OFF
+        if mode == ROOM_MODE_MANUAL and self.native_target_temperature == self._setback:
+            return HVACMode.OFF
         if mode == ROOM_MODE_AUTO:
             return HVACMode.AUTO
         return self._manual_hvac_mode
 
     @property
     def hvac_modes(self) -> list[HVACMode]:
-        modes = [HVACMode.AUTO, self._manual_hvac_mode]
-        if self.hvac_mode == HVACMode.OFF:
-            modes.append(HVACMode.OFF)
-        return modes
+        return [HVACMode.AUTO, self._manual_hvac_mode, HVACMode.OFF]
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -115,7 +134,7 @@ class Smart365Climate(Smart365RoomEntity, ClimateEntity):
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         """Set a manual temperature, switching the room to manual mode."""
-        if (hvac_mode := kwargs.get(ATTR_HVAC_MODE)) == HVACMode.AUTO:
+        if (hvac_mode := kwargs.get(ATTR_HVAC_MODE)) in (HVACMode.AUTO, HVACMode.OFF):
             await self.async_set_hvac_mode(hvac_mode)
             return
         if (temperature := kwargs.get(ATTR_TEMPERATURE)) is None:
@@ -129,10 +148,27 @@ class Smart365Climate(Smart365RoomEntity, ClimateEntity):
                 room_address(self.room.module, self.room.index, ROOM_MODE), ROOM_MODE_AUTO
             )
         elif hvac_mode in (HVACMode.HEAT, HVACMode.COOL):
-            await self._async_set_manual(self.target_temperature)
+            target = self.native_target_temperature
+            if target == self._setback:
+                # Leaving the emulated OFF: go back to the last manual setpoint.
+                target = self._last_manual or RESTORE_TEMPERATURE[hvac_mode]
+            await self._async_set_manual(target)
+        elif hvac_mode == HVACMode.OFF:
+            await self._async_set_manual(self._setback)
+
+    async def async_turn_on(self) -> None:
+        await self.async_set_hvac_mode(HVACMode.AUTO)
+
+    async def async_turn_off(self) -> None:
+        await self.async_set_hvac_mode(HVACMode.OFF)
 
     async def _async_set_manual(self, temperature: float | None) -> None:
+        if self.zone_regs is None:
+            # Without the zone the season is unknown: OFF could mean cooling to 5 °C.
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="zone_unavailable")
         if temperature is not None:
+            if temperature != self._setback:
+                self._last_manual = temperature
             await self.coordinator.client_write(
                 room_address(self.room.module, self.room.index, ROOM_MANUAL_TEMP),
                 from_temperature(temperature),

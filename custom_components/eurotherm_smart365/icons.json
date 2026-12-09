@@ -1,0 +1,57 @@
+{
+  "entity": {
+    "select": {
+      "zone_mode": {
+        "default": "mdi:home-thermometer",
+        "state": {
+          "home": "mdi:home",
+          "off": "mdi:power",
+          "away": "mdi:home-export-outline",
+          "holiday": "mdi:beach"
+        }
+      },
+      "season": {
+        "default": "mdi:sun-snowflake-variant",
+        "state": {
+          "heating": "mdi:fire",
+          "cooling": "mdi:snowflake"
+        }
+      }
+    },
+    "switch": {
+      "air_boost": {
+        "default": "mdi:fan",
+        "state": {
+          "off": "mdi:fan-off"
+        }
+      }
+    },
+    "button": {
+      "rediscover": {
+        "default": "mdi:magnify-scan"
+      }
+    },
+    "sensor": {
+      "flow_temperature": {
+        "default": "mdi:water-thermometer"
+      },
+      "flow_setpoint": {
+        "default": "mdi:water-thermometer-outline"
+      },
+      "dewpoint": {
+        "default": "mdi:thermometer-water"
+      },
+      "room_mode": {
+        "default": "mdi:calendar-clock"
+      },
+      "module_type": {
+        "default": "mdi:valve"
+      }
+    },
+    "binary_sensor": {
+      "high_humidity": {
+        "default": "mdi:water-percent-alert"
+      }
+    }
+  }
+}

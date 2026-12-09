@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MANUFACTURER, MODEL
+from .const import DOMAIN, MANUFACTURER
 from .coordinator import Room, Smart365Coordinator
 
 
@@ -18,13 +18,8 @@ class Smart365Entity(CoordinatorEntity[Smart365Coordinator]):
         super().__init__(coordinator)
         self._entry_id = coordinator.config_entry.unique_id or coordinator.config_entry.entry_id
         self._attr_unique_id = f"{self._entry_id}_{key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, self._entry_id)},
-            manufacturer=MANUFACTURER,
-            model=MODEL,
-            name=MODEL,
-            serial_number=coordinator.config_entry.unique_id,
-        )
+        # Panel and zone devices are created in async_setup_entry: entities only link to them.
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, self._entry_id)})
 
 
 class Smart365ZoneEntity(Smart365Entity):
@@ -33,13 +28,7 @@ class Smart365ZoneEntity(Smart365Entity):
     def __init__(self, coordinator: Smart365Coordinator, zone: int, key: str) -> None:
         super().__init__(coordinator, f"zone{zone}_{key}")
         self.zone = zone
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry_id}_zone{zone}")},
-            manufacturer=MANUFACTURER,
-            model="Zona",
-            name=f"Zona {zone + 1}",
-            via_device=(DOMAIN, self._entry_id),
-        )
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, f"{self._entry_id}_zone{zone}")})
 
     @property
     def zone_regs(self) -> list[int] | None:
@@ -62,10 +51,8 @@ class Smart365RoomEntity(Smart365Entity):
             manufacturer=MANUFACTURER,
             model="Stanza",
             name=f"Stanza {room.number}",
-            via_device=(
-                (DOMAIN, f"{self._entry_id}_zone{room.zone}")
-                if room.zone in coordinator.topology.zones
-                else (DOMAIN, self._entry_id)
+            via_device_id=coordinator.device_ids.get(
+                f"{self._entry_id}_zone{room.zone}", coordinator.device_ids.get(self._entry_id)
             ),
         )
 

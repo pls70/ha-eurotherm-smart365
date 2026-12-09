@@ -78,6 +78,8 @@ class Smart365Client:
         while True:
             header = await self._reader.readexactly(7)
             rtid, _pid, length, _unit = struct.unpack(">HHHB", header)
+            if length < 3:  # unit id + function code + at least one byte
+                raise Smart365Error(f"Malformed Modbus frame (length {length})")
             body = await self._reader.readexactly(length - 1)
             if rtid == tid:
                 break

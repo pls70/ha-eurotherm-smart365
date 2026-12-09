@@ -16,10 +16,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    MODULE_BLOCK_LEN,
     MODULE_FLOW_SETPOINT,
     MODULE_FLOW_TEMP,
+    MODULE_TYPE,
     ROOM_DEWPOINT,
     ROOM_HUMIDITY,
+    ROOM_MODE,
+    ROOM_MODE_NAMES,
     ROOM_TARGET_TEMP,
     ROOM_TEMP,
     SENSOR_TYPE_TEMP_HUMIDITY,
@@ -33,7 +37,7 @@ from .entity import Smart365Entity, Smart365RoomEntity
 class RoomSensorDescription(SensorEntityDescription):
     """Describes a room sensor."""
 
-    value_fn: Callable[[list[int]], float | int]
+    value_fn: Callable[[list[int]], float | int | str | None]
     needs_humidity: bool = False
 
 
@@ -71,7 +75,16 @@ ROOM_SENSORS = (
         needs_humidity=True,
         **TEMPERATURE,
     ),
+    RoomSensorDescription(
+        key="room_mode",
+        translation_key="room_mode",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(ROOM_MODE_NAMES.values()),
+        value_fn=lambda regs: ROOM_MODE_NAMES.get(regs[ROOM_MODE]),
+    ),
 )
+
+MODULE_TYPES = ["mix", "no_mix"]  # register x144: 0 base with mix control, 1 without
 
 
 async def async_setup_entry(
@@ -84,11 +97,12 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [OutdoorTemperatureSensor(coordinator)]
     for module in coordinator.topology.modules:
         # A module without a flow probe always reports 0: skip the sensor.
-        if coordinator.data.modules[module][MODULE_FLOW_TEMP] != 0:
+        if coordinator.data.modules.get(module, [0] * MODULE_BLOCK_LEN)[MODULE_FLOW_TEMP] != 0:
             entities.append(
                 ModuleSensor(coordinator, module, "flow_temperature", MODULE_FLOW_TEMP)
             )
         entities.append(ModuleSensor(coordinator, module, "flow_setpoint", MODULE_FLOW_SETPOINT))
+        entities.append(ModuleTypeSensor(coordinator, module))
     for room in coordinator.topology.rooms:
         has_humidity = room.sensor_type == SENSOR_TYPE_TEMP_HUMIDITY
         entities.extend(
@@ -142,6 +156,29 @@ class ModuleSensor(Smart365Entity, SensorEntity):
         return to_temperature(self.coordinator.data.modules[self._module][self._field])
 
 
+class ModuleTypeSensor(Smart365Entity, SensorEntity):
+    """Whether a module (base) drives a mixing valve."""
+
+    _attr_translation_key = "module_type"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = MODULE_TYPES
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: Smart365Coordinator, module: int) -> None:
+        super().__init__(coordinator, f"module{module}_type")
+        self._module = module
+        self._attr_translation_placeholders = {"module": str(module + 1)}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._module in self.coordinator.data.modules
+
+    @property
+    def native_value(self) -> str | None:
+        value = self.coordinator.data.modules[self._module][MODULE_TYPE]
+        return MODULE_TYPES[value] if value < len(MODULE_TYPES) else None
+
+
 class RoomSensor(Smart365RoomEntity, SensorEntity):
     """A room measurement."""
 
@@ -154,5 +191,5 @@ class RoomSensor(Smart365RoomEntity, SensorEntity):
         self.entity_description = description
 
     @property
-    def native_value(self) -> float | int | None:
+    def native_value(self) -> float | int | str | None:
         return self.entity_description.value_fn(self.room_regs)

@@ -1,6 +1,7 @@
 {
   "domain": "eurotherm_smart365",
   "name": "Eurotherm Smart365",
+  "categories": ["climate.thermostats_heating"],
   "codeowners": ["@pls70"],
   "config_flow": true,
   "documentation": "https://github.com/pls70/ha-eurotherm-smart365",

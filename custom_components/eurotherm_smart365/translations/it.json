@@ -11,6 +11,7 @@
         },
         "data_description": {
           "host": "Lo trovi sul pannello in Impostazioni > Rete.",
+          "port": "Di solito 502. Se non si collega, controlla la porta Modbus nel menu avanzato del pannello.",
           "unit_id": "Lascia 1 se non l'hai cambiato sul pannello."
         }
       }
@@ -56,6 +57,25 @@
       },
       "flow_setpoint": {
         "name": "Setpoint mandata modulo {module}"
+      },
+      "room_mode": {
+        "name": "Modalità stanza",
+        "state": {
+          "off": "Spento",
+          "auto": "Programma",
+          "manual": "Manuale",
+          "manual_temporary": "Manuale temporaneo",
+          "party": "Party",
+          "early_bird": "Early bird",
+          "goodnight": "Buonanotte"
+        }
+      },
+      "module_type": {
+        "name": "Tipo modulo {module}",
+        "state": {
+          "mix": "Con miscelatrice",
+          "no_mix": "Senza miscelatrice"
+        }
       }
     },
     "binary_sensor": {
@@ -64,6 +84,12 @@
       },
       "condensation": {
         "name": "Condensa"
+      },
+      "sensor_comm_error": {
+        "name": "Errore comunicazione sensori modulo {module}"
+      },
+      "high_humidity": {
+        "name": "Umidità alta, raffrescamento bloccato"
       }
     },
     "select": {
@@ -88,11 +114,36 @@
       "air_boost": {
         "name": "Boost ricambio aria"
       }
+    },
+    "button": {
+      "rediscover": {
+        "name": "Riscopri zone e stanze"
+      }
+    },
+    "number": {
+      "outdoor_temperature_input": {
+        "name": "Ingresso temperatura esterna"
+      }
     }
   },
   "exceptions": {
     "holiday_read_only": {
       "message": "La modalità vacanza si imposta solo dal pannello o dall'app Smart365."
+    },
+    "write_failed": {
+      "message": "Impossibile raggiungere il pannello per applicare la modifica: {error}"
+    },
+    "write_rejected": {
+      "message": "Il pannello ha rifiutato la modifica. Potrebbe non essere consentita nella modalità attuale o con questa versione del software del pannello. (Registro {address}: inviato {value}, ora vale {actual}.)"
+    },
+    "zone_unavailable": {
+      "message": "Al momento la zona di questa stanza non si legge, quindi la stagione non è nota. Riprova tra un minuto."
+    }
+  },
+  "issues": {
+    "zone_address": {
+      "title": "Alcune zone non sono state trovate all'indirizzo previsto",
+      "description": "Le zone {zones} non hanno risposto all'indirizzo dei registri che l'integrazione si aspetta, e le loro entità restano non disponibili. Il manuale Modbus dà due formule diverse per gli indirizzi dalla zona 5 in poi, quindi questo pannello potrebbe usare l'altra.\n\nScarica i dati diagnostici (Impostazioni > Dispositivi e servizi > Eurotherm Smart365 > ⋮ > Scarica dati diagnostici) e allegali a una segnalazione sulla pagina GitHub dell'integrazione: contengono quello che serve per correggerlo."
     }
   }
 }
